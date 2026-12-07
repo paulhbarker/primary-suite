@@ -12,27 +12,27 @@ class BlockStackerProtocolTest {
 
     // Captured from the Pi.
     private val serverState = """
-        {"type":"block-stacker-game-state","payload":{"settings":{"rows":12,"startSpeed":0.4,"endSpeed":1.4,"speedCurve":1.5,"startWidth":0.4,"perfectTolerance":0.015,"preset":"medium","gameEnabled":true,"theme":"","background":"","blocks":""},
-        "presets":[{"id":"easy","name":"Easy","description":"10 rows, wide blocks, a slow start and a forgiving snap.","difficulty":{"rows":10,"startSpeed":0.3,"endSpeed":0.95,"speedCurve":1.3,"startWidth":0.45,"perfectTolerance":0.025}},
-        {"id":"medium","name":"Medium","description":"12 rows. Comfortable at the bottom, quick at the top.","difficulty":{"rows":12,"startSpeed":0.4,"endSpeed":1.4,"speedCurve":1.5,"startWidth":0.4,"perfectTolerance":0.015}},
-        {"id":"hard","name":"Hard","description":"15 rows, narrow blocks, and a top that flies.","difficulty":{"rows":15,"startSpeed":0.55,"endSpeed":2.1,"speedCurve":1.6,"startWidth":0.34,"perfectTolerance":0.008}}],
+        {"type":"block-stacker-game-state","payload":{"settings":{"rows":12,"startSpeed":0.4,"endSpeed":1.4,"speedCurve":1.5,"startWidth":0.4,"perfectTolerance":0.015,"preset":"easy","gameEnabled":true,"theme":"","background":"","blocks":""},
+        "presets":[{"id":"easy","name":"Easy","description":"12 rows. Comfortable at the bottom, quick at the top.","difficulty":{"rows":12,"startSpeed":0.4,"endSpeed":1.4,"speedCurve":1.5,"startWidth":0.4,"perfectTolerance":0.015}},
+        {"id":"medium","name":"Medium","description":"15 rows, narrow blocks, and a quick top.","difficulty":{"rows":15,"startSpeed":0.55,"endSpeed":2.1,"speedCurve":1.6,"startWidth":0.34,"perfectTolerance":0.008}},
+        {"id":"hard","name":"Hard","description":"15 rows, narrow blocks, and a top at full speed.","difficulty":{"rows":15,"startSpeed":0.55,"endSpeed":4,"speedCurve":1.6,"startWidth":0.34,"perfectTolerance":0.008}}],
         "state":{"totalGamesPlayed":7,"gamesWon":2,"highScore":12,"lastUpdated":"2026-10-11T12:50:04.208462936-06:00"}}}
     """.trimIndent()
 
     @Test
     fun `parses the full state the server sends`() {
         val full = BlockStackerFullState.parse(GameMessage.decode(serverState)!!.payload)
-        assertEquals(BlockStackerSettings(BlockStackerDifficulty.MEDIUM, "medium", true), full.settings)
+        assertEquals(BlockStackerSettings(BlockStackerDifficulty.DEFAULT, "easy", true), full.settings)
         assertEquals(listOf("easy", "medium", "hard"), full.presets.map { it.id })
         assertEquals("Hard", full.presets[2].name)
-        assertEquals(BlockStackerDifficulty(15, 0.55, 2.1, 1.6, 0.34, 0.008), full.presets[2].difficulty)
+        assertEquals(BlockStackerDifficulty(15, 0.55, 4.0, 1.6, 0.34, 0.008), full.presets[2].difficulty)
         assertEquals(BlockStackerStats(7, 2, 12), full.stats)
     }
 
     @Test
     fun `missing fields fall back`() {
         val full = BlockStackerFullState.parse(JSONObject())
-        assertEquals(BlockStackerDifficulty.MEDIUM, full.settings.difficulty)
+        assertEquals(BlockStackerDifficulty.DEFAULT, full.settings.difficulty)
         assertEquals("custom", full.settings.preset)
         assertTrue(full.settings.gameEnabled)
         assertTrue(full.presets.isEmpty())
@@ -68,7 +68,7 @@ class BlockStackerProtocolTest {
 
     @Test
     fun `speed for row matches the engine`() {
-        val d = BlockStackerDifficulty.MEDIUM
+        val d = BlockStackerDifficulty.DEFAULT
         assertEquals(0.4, d.speedForRow(0), 1e-12)
         assertEquals(1.4, d.speedForRow(11), 1e-12)
         // 0.4 + 1.0 * (5/11)^1.5
@@ -79,7 +79,7 @@ class BlockStackerProtocolTest {
 
     @Test
     fun `looks resolve like the web`() {
-        val base = BlockStackerSettings(BlockStackerDifficulty.MEDIUM, "medium", true)
+        val base = BlockStackerSettings(BlockStackerDifficulty.DEFAULT, "medium", true)
         // Empty means the default theme.
         BlockStackerLooks.resolve(base).let {
             assertEquals("neon-city", it.theme)
@@ -108,12 +108,12 @@ class BlockStackerProtocolTest {
         val form = DifficultyForm.from(BlockStackerDifficulty(15, 0.55, 2.1, 1.6, 0.34, 0.008))
         assertEquals(DifficultyForm("15", "34", "0.55", "2.1", "1.6", "0.8"), form)
         assertEquals(BlockStackerDifficulty(15, 0.55, 2.1, 1.6, 0.34, 0.008), form.toDifficulty())
-        assertEquals(0.015, DifficultyForm.from(BlockStackerDifficulty.MEDIUM).with(DifficultyField.TOLERANCE, "1.5").toDifficulty()!!.perfectTolerance, 0.0)
+        assertEquals(0.015, DifficultyForm.from(BlockStackerDifficulty.DEFAULT).with(DifficultyField.TOLERANCE, "1.5").toDifficulty()!!.perfectTolerance, 0.0)
     }
 
     @Test
     fun `the form flags bad values`() {
-        val ok = DifficultyForm.from(BlockStackerDifficulty.MEDIUM)
+        val ok = DifficultyForm.from(BlockStackerDifficulty.DEFAULT)
         assertTrue(ok.isValid)
         val bad = ok
             .with(DifficultyField.ROWS, "12.5")

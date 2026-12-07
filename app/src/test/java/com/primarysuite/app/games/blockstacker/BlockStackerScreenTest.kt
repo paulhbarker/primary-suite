@@ -42,10 +42,10 @@ class BlockStackerScreenTest {
 
     private val presets = listOf(
         BlockStackerPreset("easy", "Easy", "Easy one.", BlockStackerDifficulty(10, 0.3, 0.95, 1.3, 0.45, 0.025)),
-        BlockStackerPreset("medium", "Medium", "12 rows. Comfortable at the bottom, quick at the top.", BlockStackerDifficulty.MEDIUM),
+        BlockStackerPreset("medium", "Medium", "12 rows. Comfortable at the bottom, quick at the top.", BlockStackerDifficulty.DEFAULT),
         BlockStackerPreset("hard", "Hard", "Hard one.", BlockStackerDifficulty(15, 0.55, 2.1, 1.6, 0.34, 0.008)),
     )
-    private val server = BlockStackerSettings(BlockStackerDifficulty.MEDIUM, "medium", true)
+    private val server = BlockStackerSettings(BlockStackerDifficulty.DEFAULT, "medium", true)
     private var ui by mutableStateOf(
         BlockStackerUiState(
             connected = true,

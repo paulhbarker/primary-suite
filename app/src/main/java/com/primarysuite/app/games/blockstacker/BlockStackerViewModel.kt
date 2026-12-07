@@ -31,7 +31,7 @@ import kotlin.math.abs
 data class BlockStackerUiState(
     val connected: Boolean = false,
     val full: BlockStackerFullState? = null,
-    val form: DifficultyForm = DifficultyForm.from(BlockStackerDifficulty.MEDIUM),
+    val form: DifficultyForm = DifficultyForm.from(BlockStackerDifficulty.DEFAULT),
     val editing: Boolean = false,
 ) {
     /** The highlighted preset button: the server's, or "custom" while editing. */
@@ -41,7 +41,7 @@ data class BlockStackerUiState(
     /** The difficulty the chart and the hints describe. */
     val shownDifficulty: BlockStackerDifficulty
         get() {
-            val server = full?.settings?.difficulty ?: BlockStackerDifficulty.MEDIUM
+            val server = full?.settings?.difficulty ?: BlockStackerDifficulty.DEFAULT
             return if (editing) form.toDifficulty() ?: server else server
         }
 

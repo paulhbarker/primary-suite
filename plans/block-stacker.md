@@ -60,3 +60,4 @@ The display sends `block-stacker-result`; the admin never does.
 | 2026-10-17 | B1 | Built the admin screen. 28 tests. |
 | 2026-10-17 | B2 | On the Galaxy S10+ against the Pi: Save and Test button press worked. |
 | 2026-12-07 | B3 | Rebuilt for the new game: difficulty presets and custom values, speed chart, themes, stats. 33 tests in the package, 565 in the suite. Checked on the Galaxy S10+ against the Pi, then put the Pi back on Medium and the default theme. |
+| 2026-12-07 | B3 | The server shifted its presets up a level (Easy is the old Medium, Medium the old Hard, Hard tops out at 4). The app reads presets from the server, so only the fallback default and test fixtures changed. Checked Hard on the phone. |

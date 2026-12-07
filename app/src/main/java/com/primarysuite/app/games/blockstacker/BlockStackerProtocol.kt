@@ -75,11 +75,11 @@ data class BlockStackerDifficulty(
         .put("perfectTolerance", perfectTolerance)
 
     companion object {
-        /** The server's Medium, used for anything missing from a message. */
-        val MEDIUM = BlockStackerDifficulty(12, 0.4, 1.4, 1.5, 0.4, 0.015)
+        /** The server's default (Easy), used for anything missing from a message. */
+        val DEFAULT = BlockStackerDifficulty(12, 0.4, 1.4, 1.5, 0.4, 0.015)
 
         fun parse(p: JSONObject?): BlockStackerDifficulty {
-            val d = MEDIUM
+            val d = DEFAULT
             if (p == null) return d
             return BlockStackerDifficulty(
                 rows = p.optInt("rows", d.rows),

@@ -36,8 +36,8 @@ class BlockStackerViewModelTest {
     private val messages = mutableListOf<String>()
 
     private val easy = BlockStackerPreset("easy", "Easy", "Easy one.", BlockStackerDifficulty(10, 0.3, 0.95, 1.3, 0.45, 0.025))
-    private val medium = BlockStackerPreset("medium", "Medium", "Medium one.", BlockStackerDifficulty.MEDIUM)
-    private val server = BlockStackerSettings(BlockStackerDifficulty.MEDIUM, "medium", true)
+    private val medium = BlockStackerPreset("medium", "Medium", "Medium one.", BlockStackerDifficulty.DEFAULT)
+    private val server = BlockStackerSettings(BlockStackerDifficulty.DEFAULT, "medium", true)
 
     private fun TestScope.start() {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.messages.toList(messages) }
@@ -142,7 +142,7 @@ class BlockStackerViewModelTest {
         vm.applyCustom()
         assertTrue(socket.sent.isEmpty())
         // The chart keeps showing the server's values meanwhile.
-        assertEquals(BlockStackerDifficulty.MEDIUM, vm.ui.value.shownDifficulty)
+        assertEquals(BlockStackerDifficulty.DEFAULT, vm.ui.value.shownDifficulty)
     }
 
     @Test
