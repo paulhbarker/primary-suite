@@ -1,71 +1,62 @@
 # Block Stacker admin
 
-> Status: **B2 mostly done** (checked on the phone against the Pi). Left: Game Enabled off, and web admin changes appearing in the app.
+> Status: **B3 done** (checked on the phone against the Pi). The admin now matches the rebuilt web admin (simple-games `fc08884`).
 
 ## Goal
 
-Run the Block Stacker admin from the app with the same controls as the web admin (`/block-stacker/admin`, `frontend/src/games/block-stacker/BlockStackerAdmin.tsx`): the four settings, Save Settings, Reset to Defaults, Test Button Press, the game status and the received-messages log. The game itself runs on the web display; the server only stores the settings and forwards button presses.
+Run the Block Stacker admin from the app with the same controls as the web admin (`/block-stacker/admin`, `frontend/src/games/block-stacker/admin/Admin.tsx` and `ThemeCard.tsx`). The game runs on the display; the server stores the settings and the stats and forwards button presses.
 
 ## Decisions
 
 | Topic | Decision |
 |---|---|
-| Scope | Everything in the web admin: Max Levels, Initial Speed, Speed Increment, Game Enabled, Save Settings, Reset to Defaults, Test Button Press, Game Status, How to Play, WebSocket Message Log. |
-| Not included | The "Players navigate to /block-stacker" hint (a web link). The status card's "Active Players" line: the server's state has no such field, so the web shows nothing for it. |
-| When settings are sent | Only on **Save Settings**, as on the web. Editing changes a local draft. Sliders and the switch therefore do not send on release; Save does. |
-| Inputs | The web uses number inputs. The phone uses sliders with a value label: Max Levels 1 to 50 (step 1), Initial Speed 0.1 to 10 (step 0.1), Speed Increment 0 to 5 (step 0.1), the same limits as the web inputs. A value from the server outside the range is kept until the user moves that slider. |
-| Reset to Defaults | Local only, as on the web: it puts 15 / 1.7 / 0.8 / enabled into the draft. Nothing is sent until Save. |
-| Server updates | The web overwrites its draft on every `block-stacker-game-state`. The app does too, unless the user has unsaved edits, which it keeps. |
-| Connect | The server sends the full state unasked. The web also sends `block-stacker-get-state` on connect, but the server then broadcasts to every client, so the app does not send it. |
-| Offline | Save and Test Button Press are disabled and say so with the Offline badge. Editing the draft stays possible, as on the web. |
-| Failed sends | A snackbar "Not connected to the game server." (the web's toast). |
-| Test Button Press | Sends `button-press` with `{id: 1}`, like the web. The server drops it when the saved Game Enabled is off; the display then ignores it. |
-| Extras | An "Unsaved changes" note next to Save when the draft differs from the server. The Test Button Press button is large. |
-| Log | The last 10 messages received, newest first, as `[time] type: payload`, like the web. Cleared when the screen closes. |
-| Layout | One column, at most 560 dp wide, centred on tablets. |
+| Scope | Everything in the web admin: Game on, Press the button, difficulty presets and custom values with the speed chart, the theme picker and the background / blocks mix, the stats and Reset stats. |
+| Order | One column of cards, at most 560 dp wide: Game, Difficulty, Theme, Stats. Game comes first (the web has it in the second column) because it's what the host reaches for mid-game. |
+| What sends at once | As on the web: a difficulty preset, the theme, the background, the blocks and Game on. Each sends the whole settings object from the server's last state with the one change. |
+| Custom difficulty | Typing in any field (or tapping Custom) starts a draft. **Apply custom** sends it with `preset: "custom"`, **Cancel** drops it. A broadcast from elsewhere doesn't overwrite a draft. |
+| Inputs | Text fields, as on the web: width and snap in percent, speeds in field widths per second. The web clamps values while typing; here an out-of-range value is flagged ("From 5 to 20") and Apply waits. Limits copied from `LIMITS` in `types.ts`. |
+| Themes | The display owns the themes and the server only stores ids, so the ids and names are copied into `BlockStackerLooks.kt`. A new theme on the web needs adding there too. "Custom" appears in the preset picker only when the look is mixed by hand. |
+| Presets | The server sends them (names, descriptions, values), so they aren't copied. |
+| Press the button | Fires on touch, like the arcade buttons. Disabled while Game on is off (the server would drop it). |
+| Reset stats | Asks first, as the web's `confirm()` does. Disabled with no games played. |
+| Connect | The server sends the full state unasked. The app never sends `block-stacker-get-state`. |
+| Offline | Sending controls are disabled and the Offline badge shows. Custom values can still be typed. Failed sends show "Not connected to the game server." |
+| Dropped | The old status line, How to play and the message log: the web admin no longer has them. |
 
 ## Protocol (from `backend/cmd/block_stacker.go`)
 
-On connect the server sends `block-stacker-game-state`. No handshake.
-
 | Direction | Type | Payload |
 |---|---|---|
-| in | `block-stacker-game-state` | `{settings: {maxLevels, initialSpeed, speedIncrement, gameEnabled}, state: {status, totalGamesPlayed, highScore, lastUpdated}}` |
-| in | `button-press` | `{id: 1}`, the server's forward of a press to every client; only logged |
-| out | `block-stacker-update-settings` | `{maxLevels, initialSpeed, speedIncrement, gameEnabled}`. The server replies with a broadcast of the full state. |
+| in | `block-stacker-game-state` | `{settings: {rows, startSpeed, endSpeed, speedCurve, startWidth, perfectTolerance, preset, gameEnabled, theme, background, blocks}, presets: [{id, name, description, difficulty}], state: {totalGamesPlayed, gamesWon, highScore, lastUpdated}}` |
+| in | `button-press` | `{id: 1}`, forwarded to every client; ignored |
+| out | `block-stacker-update-settings` | the full settings. The server merges, normalizes, saves and broadcasts. |
+| out | `block-stacker-reset-stats` | `{}` |
 | out | `button-press` | `{id: 1}` |
-| out (not sent) | `block-stacker-get-state` | `{}`. Makes the server broadcast the state to everyone. |
 
-`status` is "waiting", "active" or "paused" (shown as sent). `lastUpdated` is an RFC 3339 time. The display only copies the settings from a broadcast, so a state broadcast does not disturb it. Speeds go out as exact tenths (`1.7`).
+The display sends `block-stacker-result`; the admin never does.
 
 ## Code
 
-- `games/blockstacker/BlockStackerProtocol.kt`: `BlockStackerSettings` (parse, `toJson`, `DEFAULTS`), `BlockStackerState`, `BlockStackerFullState`, `BlockStackerCommands`.
-- `games/blockstacker/BlockStackerViewModel.kt`: socket, `BlockStackerUiState` (draft, server settings, state, log, `dirty`), `edit`, `save`, `resetToDefaults`, `testPress`, errors.
-- `games/blockstacker/BlockStackerScreen.kt`: route and screen.
-- `res/values/strings_blockstacker.xml`.
+- `BlockStackerProtocol.kt`: difficulty (with `speedForRow`), settings, presets, stats, full state, limits, commands.
+- `BlockStackerLooks.kt`: themes, backgrounds and block styles copied from the display, and `resolve` (the web's `resolveLook`).
+- `DifficultyForm.kt`: the custom fields as text, with validation.
+- `BlockStackerViewModel.kt`, `BlockStackerScreen.kt`, `res/values/strings_blockstacker.xml`.
 
 ## Phases
 
-### B1: admin screen
-- [x] Protocol, parsing and commands, with tests
-- [x] View model, with tests (connect, follow broadcasts, keep unsaved edits, save, reset, test press, log, failures, offline)
-- [x] Screen, with Robolectric tests (every control, Save sends the draft, offline lock)
-- [ ] Home screen opens it on its own socket (the lead wires this)
+### B1, B2: first admin (2026-10-17)
+- [x] Max levels / speeds admin, checked against the Pi
 
-### B2: against the Pi (with the final device testing)
-- [x] Save changes the display's speed and level count
-- [ ] Game Enabled off stops the display starting games
-- [x] Test Button Press drops a block on the display
-- [ ] Changes from the web admin appear in the app
-
-## Open questions
-
-- Sliders versus number fields: sliders are easier on a phone but coarser than typing. Say if exact typing is wanted.
+### B3: the rebuilt game
+- [x] Protocol, looks and form, with tests
+- [x] View model, with tests (follow broadcasts, keep a draft, presets, apply, cancel, themes, Game on, press, reset stats, failures, offline)
+- [x] Screen, with Robolectric tests
+- [x] On the phone against the Pi: Hard and a custom value reached the server, a theme picked on the phone reached the server, and a change sent from elsewhere showed in the app
 
 ## Progress log
 
 | Date | Phase | Notes |
 |---|---|---|
-| 2026-10-17 | B1 | Built the admin screen. 28 tests. Checked the look with a rendered screenshot and fixed the dark Reset button text. |
-| 2026-10-17 | B2 | On the Galaxy S10+ (SM-G975U), Android 12 (API 31) against the Pi: Save reached the server (defaults 15 / 1.7 / 0.8 / on applied) and Test button press drives the game. Test button press now fires on touch. Not checked: Game Enabled off, web admin changes in the app. |
+| 2026-10-17 | B1 | Built the admin screen. 28 tests. |
+| 2026-10-17 | B2 | On the Galaxy S10+ against the Pi: Save and Test button press worked. |
+| 2026-12-07 | B3 | Rebuilt for the new game: difficulty presets and custom values, speed chart, themes, stats. 33 tests in the package, 565 in the suite. Checked on the Galaxy S10+ against the Pi, then put the Pi back on Medium and the default theme. |

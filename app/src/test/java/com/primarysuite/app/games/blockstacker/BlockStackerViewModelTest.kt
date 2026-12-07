@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,22 +32,24 @@ class BlockStackerViewModelTest {
 
     private val wifi = FakeWifiConnector()
     private val socket = FakeGameConnection()
-    private var now = 1000L
-    private val vm by lazy { BlockStackerViewModel(wifi, { _, _ -> socket }) { now } }
-    private val errors = mutableListOf<String>()
+    private val vm by lazy { BlockStackerViewModel(wifi, { _, _ -> socket }) }
+    private val messages = mutableListOf<String>()
 
-    private val server = BlockStackerSettings(20, 2.4, 0.5, true)
+    private val easy = BlockStackerPreset("easy", "Easy", "Easy one.", BlockStackerDifficulty(10, 0.3, 0.95, 1.3, 0.45, 0.025))
+    private val medium = BlockStackerPreset("medium", "Medium", "Medium one.", BlockStackerDifficulty.MEDIUM)
+    private val server = BlockStackerSettings(BlockStackerDifficulty.MEDIUM, "medium", true)
 
     private fun TestScope.start() {
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.errors.toList(errors) }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.messages.toList(messages) }
         runCurrent()
     }
 
-    private fun stateMessage(s: BlockStackerSettings, status: String = "waiting", games: Int = 0, high: Int = 0) = GameMessage(
+    private fun stateMessage(s: BlockStackerSettings, games: Int = 3, won: Int = 1, best: Int = 9) = GameMessage(
         "block-stacker-game-state",
         JSONObject()
             .put("settings", s.toJson())
-            .put("state", JSONObject().put("status", status).put("totalGamesPlayed", games).put("highScore", high).put("lastUpdated", "2026-10-17T08:15:30Z")),
+            .put("presets", JSONArray(listOf(easy, medium).map { JSONObject().put("id", it.id).put("name", it.name).put("description", it.description).put("difficulty", it.difficulty.putInto(JSONObject())) }))
+            .put("state", JSONObject().put("totalGamesPlayed", games).put("gamesWon", won).put("highScore", best).put("lastUpdated", "2026-10-17T08:15:30Z")),
     )
 
     private suspend fun TestScope.receive(message: GameMessage) {
@@ -58,8 +61,10 @@ class BlockStackerViewModelTest {
     private suspend fun TestScope.connect(s: BlockStackerSettings = server) {
         socket.connectionState.value = WebSocketConnectionState.CONNECTED
         socket.events.emit(SocketEvent.Connected)
-        receive(stateMessage(s, games = 3, high = 9))
+        receive(stateMessage(s))
     }
+
+    private fun sentSettings() = socket.sent.map { BlockStackerSettings.parse(it.payload) }
 
     @Test
     fun `connects when wifi comes up`() = runTest(main.dispatcher) {
@@ -71,127 +76,155 @@ class BlockStackerViewModelTest {
     }
 
     @Test
-    fun `follows the server's full state without asking`() = runTest(main.dispatcher) {
+    fun `follows the server's state without asking`() = runTest(main.dispatcher) {
         start()
-        assertNull(vm.ui.value.server)
-        assertEquals(BlockStackerSettings.DEFAULTS, vm.ui.value.draft)
+        assertNull(vm.ui.value.full)
         connect()
-        assertTrue(vm.ui.value.connected)
-        assertEquals(server, vm.ui.value.server)
-        assertEquals(server, vm.ui.value.draft)
-        assertEquals(3, vm.ui.value.state?.totalGamesPlayed)
-        assertEquals(9, vm.ui.value.state?.highScore)
-        assertFalse(vm.ui.value.dirty)
+        val ui = vm.ui.value
+        assertTrue(ui.connected)
+        assertEquals(server, ui.full?.settings)
+        assertEquals(listOf("easy", "medium"), ui.full?.presets?.map { it.id })
+        assertEquals(BlockStackerStats(3, 1, 9), ui.full?.stats)
+        assertEquals("medium", ui.activePreset)
+        assertFalse(ui.dirty)
         assertTrue("nothing to send on connect", socket.sent.isEmpty())
 
-        // Another admin saves.
-        val other = server.copy(maxLevels = 5)
-        receive(stateMessage(other, status = "active"))
-        assertEquals(other, vm.ui.value.draft)
-        assertEquals("active", vm.ui.value.state?.status)
+        // Another admin picks Easy.
+        receive(stateMessage(server.copy(difficulty = easy.difficulty, preset = "easy")))
+        assertEquals("easy", vm.ui.value.activePreset)
+        assertEquals(DifficultyForm.from(easy.difficulty), vm.ui.value.form)
     }
 
     @Test
-    fun `editing changes the draft and sends nothing`() = runTest(main.dispatcher) {
+    fun `a preset sends at once and keeps the rest of the settings`() = runTest(main.dispatcher) {
+        start()
+        connect(server.copy(theme = "arcade", background = "arcade", blocks = "breakout", gameEnabled = false))
+        vm.choosePreset(easy)
+        assertEquals(
+            listOf(BlockStackerSettings(easy.difficulty, "easy", false, "arcade", "arcade", "breakout")),
+            sentSettings(),
+        )
+        assertEquals("block-stacker-update-settings", socket.sent.single().type)
+        assertEquals(listOf("Easy: from the next game"), messages)
+    }
+
+    @Test
+    fun `custom values wait for apply`() = runTest(main.dispatcher) {
         start()
         connect()
-        vm.edit { it.copy(initialSpeed = 3.0) }
-        vm.edit { it.copy(gameEnabled = false) }
-        assertEquals(server.copy(initialSpeed = 3.0, gameEnabled = false), vm.ui.value.draft)
+        vm.startCustom()
+        assertEquals("custom", vm.ui.value.activePreset)
+        assertFalse("nothing changed yet", vm.ui.value.dirty)
+
+        vm.editField(DifficultyField.ROWS, "18")
+        vm.editField(DifficultyField.START_WIDTH, "30")
+        vm.editField(DifficultyField.TOLERANCE, "0.5")
+        vm.editField(DifficultyField.END_SPEED, "abc") // not a number draft, ignored
+        assertTrue(socket.sent.isEmpty())
         assertTrue(vm.ui.value.dirty)
+        assertEquals(18, vm.ui.value.shownDifficulty.rows)
+
+        vm.applyCustom()
+        assertEquals(
+            listOf(server.copy(difficulty = BlockStackerDifficulty(18, 0.4, 1.4, 1.5, 0.3, 0.005), preset = "custom")),
+            sentSettings(),
+        )
+        assertFalse(vm.ui.value.editing)
+        assertEquals(listOf("Custom difficulty: from the next game"), messages)
+    }
+
+    @Test
+    fun `a bad value blocks apply`() = runTest(main.dispatcher) {
+        start()
+        connect()
+        vm.editField(DifficultyField.ROWS, "40")
+        assertTrue(vm.ui.value.editing)
+        vm.applyCustom()
+        assertTrue(socket.sent.isEmpty())
+        // The chart keeps showing the server's values meanwhile.
+        assertEquals(BlockStackerDifficulty.MEDIUM, vm.ui.value.shownDifficulty)
+    }
+
+    @Test
+    fun `edits survive a broadcast and cancel brings the server's values back`() = runTest(main.dispatcher) {
+        start()
+        connect()
+        vm.editField(DifficultyField.ROWS, "18")
+        receive(stateMessage(server.copy(gameEnabled = false), games = 4))
+        assertEquals("18", vm.ui.value.form.rows)
+        assertEquals(4, vm.ui.value.full?.stats?.totalGamesPlayed)
+        vm.cancelCustom()
+        assertFalse(vm.ui.value.editing)
+        assertEquals("12", vm.ui.value.form.rows)
+        assertEquals("medium", vm.ui.value.activePreset)
+    }
+
+    @Test
+    fun `themes and mixed looks`() = runTest(main.dispatcher) {
+        start()
+        connect()
+        vm.chooseTheme("cyanotype")
+        vm.mixLook("arcade", "neon")
+        vm.chooseTheme("nope")
+        assertEquals(
+            listOf(
+                server.copy(theme = "cyanotype", background = "blueprint", blocks = "cyanotype"),
+                server.copy(theme = "custom", background = "arcade", blocks = "neon"),
+            ),
+            sentSettings(),
+        )
+    }
+
+    @Test
+    fun `game on, press and reset stats`() = runTest(main.dispatcher) {
+        start()
+        connect()
+        vm.setGameEnabled(false)
+        vm.press()
+        vm.resetStats()
+        assertEquals(
+            listOf(
+                BlockStackerCommands.updateSettings(server.copy(gameEnabled = false)),
+                BlockStackerCommands.press(),
+                BlockStackerCommands.resetStats(),
+            ),
+            socket.sent,
+        )
+    }
+
+    @Test
+    fun `nothing is sent before the server's state`() = runTest(main.dispatcher) {
+        start()
+        vm.choosePreset(easy)
+        vm.setGameEnabled(false)
+        vm.chooseTheme("arcade")
         assertTrue(socket.sent.isEmpty())
     }
 
     @Test
-    fun `save sends the draft`() = runTest(main.dispatcher) {
-        start()
-        connect()
-        vm.edit { it.copy(maxLevels = 30) }
-        vm.save()
-        assertEquals(listOf(BlockStackerCommands.updateSettings(server.copy(maxLevels = 30))), socket.sent)
-
-        // The broadcast confirms it and the draft is clean again.
-        receive(stateMessage(server.copy(maxLevels = 30)))
-        assertFalse(vm.ui.value.dirty)
-        assertEquals(30, vm.ui.value.draft.maxLevels)
-    }
-
-    @Test
-    fun `unsaved edits survive a broadcast from someone else`() = runTest(main.dispatcher) {
-        start()
-        connect()
-        vm.edit { it.copy(maxLevels = 30) }
-        receive(stateMessage(server.copy(speedIncrement = 1.0), games = 4))
-        assertEquals(server.copy(maxLevels = 30), vm.ui.value.draft)
-        assertEquals(server.copy(speedIncrement = 1.0), vm.ui.value.server)
-        assertEquals(4, vm.ui.value.state?.totalGamesPlayed)
-        assertTrue(vm.ui.value.dirty)
-    }
-
-    @Test
-    fun `reset to defaults changes the draft only`() = runTest(main.dispatcher) {
-        start()
-        connect()
-        vm.resetToDefaults()
-        assertEquals(BlockStackerSettings.DEFAULTS, vm.ui.value.draft)
-        assertEquals(server, vm.ui.value.server)
-        assertTrue(vm.ui.value.dirty)
-        assertTrue(socket.sent.isEmpty())
-    }
-
-    @Test
-    fun `test press sends a button press with id 1`() = runTest(main.dispatcher) {
-        start()
-        connect()
-        vm.testPress()
-        assertEquals(listOf(BlockStackerCommands.press()), socket.sent)
-    }
-
-    @Test
-    fun `the log keeps the last ten messages, newest first`() = runTest(main.dispatcher) {
-        start()
-        connect()
-        assertEquals(listOf("block-stacker-game-state"), vm.ui.value.log.map { it.type })
-        assertEquals(1000L, vm.ui.value.log.single().timeMillis)
-
-        now = 2000L
-        receive(GameMessage("button-press", JSONObject().put("id", 1)))
-        val newest = vm.ui.value.log.first()
-        assertEquals("button-press", newest.type)
-        assertEquals("""{"id":1}""", newest.payload)
-        assertEquals(2000L, newest.timeMillis)
-
-        repeat(12) { i ->
-            now = 3000L + i
-            receive(GameMessage("other-$i"))
-        }
-        assertEquals(10, vm.ui.value.log.size)
-        assertEquals("other-11", vm.ui.value.log.first().type)
-        assertEquals("other-2", vm.ui.value.log.last().type)
-    }
-
-    @Test
-    fun `failed sends report an error`() = runTest(main.dispatcher) {
+    fun `failed sends report an error and keep the edits`() = runTest(main.dispatcher) {
         start()
         connect()
         socket.acceptSends = false
-        vm.save()
-        vm.testPress()
-        assertEquals(listOf("Not connected to the game server.", "Not connected to the game server."), errors)
-        assertTrue(socket.sent.isEmpty())
+        vm.editField(DifficultyField.ROWS, "18")
+        vm.applyCustom()
+        vm.press()
+        assertEquals(listOf("Not connected to the game server.", "Not connected to the game server."), messages)
+        assertTrue(vm.ui.value.editing)
+        assertEquals("18", vm.ui.value.form.rows)
     }
 
     @Test
-    fun `going offline is shown and the settings stay`() = runTest(main.dispatcher) {
+    fun `going offline is shown and the state stays`() = runTest(main.dispatcher) {
         start()
         connect()
         socket.connectionState.value = WebSocketConnectionState.DISCONNECTED
         runCurrent()
         assertFalse(vm.ui.value.connected)
-        assertEquals(server, vm.ui.value.server)
+        assertEquals(server, vm.ui.value.full?.settings)
         socket.events.emit(SocketEvent.GaveUp(1))
         runCurrent()
-        assertEquals(listOf("Lost the connection to the game server."), errors)
+        assertEquals(listOf("Lost the connection to the game server."), messages)
     }
 
     @Test

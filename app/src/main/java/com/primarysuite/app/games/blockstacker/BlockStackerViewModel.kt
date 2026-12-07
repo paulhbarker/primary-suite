@@ -21,41 +21,59 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
-/** One line of the received-messages log. */
-data class LogEntry(val timeMillis: Long, val type: String, val payload: String)
+import kotlin.math.abs
 
 /**
- * What the Block Stacker screen shows. [draft] is what the sliders show and what
- * Save sends. [server] is the last settings the server sent, null until then.
+ * What the Block Stacker screen shows. [full] is the server's last state, null
+ * until it arrives. [form] is the custom difficulty; it follows the server
+ * until the host starts [editing] it.
  */
 data class BlockStackerUiState(
     val connected: Boolean = false,
-    val draft: BlockStackerSettings = BlockStackerSettings.DEFAULTS,
-    val server: BlockStackerSettings? = null,
-    val state: BlockStackerState? = null,
-    /** Newest first, at most [BlockStackerViewModel.LOG_SIZE]. */
-    val log: List<LogEntry> = emptyList(),
+    val full: BlockStackerFullState? = null,
+    val form: DifficultyForm = DifficultyForm.from(BlockStackerDifficulty.MEDIUM),
+    val editing: Boolean = false,
 ) {
-    /** The draft has edits the server doesn't have yet. */
-    val dirty: Boolean get() = server != null && draft != server
+    /** The highlighted preset button: the server's, or "custom" while editing. */
+    val activePreset: String
+        get() = if (editing) BlockStackerProtocol.CUSTOM else full?.settings?.preset ?: ""
+
+    /** The difficulty the chart and the hints describe. */
+    val shownDifficulty: BlockStackerDifficulty
+        get() {
+            val server = full?.settings?.difficulty ?: BlockStackerDifficulty.MEDIUM
+            return if (editing) form.toDifficulty() ?: server else server
+        }
+
+    /** The custom values differ from the server's, so Apply has something to send. */
+    val dirty: Boolean
+        get() {
+            val server = full?.settings?.difficulty ?: return false
+            val d = form.toDifficulty() ?: return true
+            return !d.sameAs(server)
+        }
 }
+
+/** Equal to within rounding, like the web's `sameDifficulty`. */
+fun BlockStackerDifficulty.sameAs(o: BlockStackerDifficulty): Boolean =
+    rows == o.rows &&
+        listOf(startSpeed to o.startSpeed, endSpeed to o.endSpeed, speedCurve to o.speedCurve, startWidth to o.startWidth, perfectTolerance to o.perfectTolerance)
+            .all { (a, b) -> abs(a - b) < 1e-9 }
 
 /**
  * Runs the Block Stacker admin over `/ws/block-stacker`, like the web admin.
- * The server sends the full state on connect and broadcasts after every save.
- * Edits stay in a local draft until [save].
+ * The server sends the full state on connect and broadcasts it after every
+ * change. Presets, the theme and Game on send straight away; the custom
+ * difficulty waits for [applyCustom].
  */
 class BlockStackerViewModel(
     wifi: WifiConnector,
     socketFactory: GameSocketFactory,
-    private val clock: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
     companion object {
         private const val TAG = "BlockStacker"
         const val GAME_SLUG = "block-stacker"
-        const val LOG_SIZE = 10
     }
 
     private val wifiConnected: StateFlow<Boolean> = wifi.connectionState
@@ -67,8 +85,9 @@ class BlockStackerViewModel(
     private val _ui = MutableStateFlow(BlockStackerUiState())
     val ui: StateFlow<BlockStackerUiState> = _ui.asStateFlow()
 
-    private val _errors = MutableSharedFlow<String>(extraBufferCapacity = 8)
-    val errors: SharedFlow<String> = _errors.asSharedFlow()
+    /** Snackbar messages: confirmations and errors. */
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
 
     init {
         viewModelScope.launch {
@@ -82,56 +101,95 @@ class BlockStackerViewModel(
         viewModelScope.launch {
             socket.events.collect { event ->
                 when (event) {
-                    SocketEvent.Connected -> Unit // the server sends the full state unasked
+                    // The server sends the full state unasked. Never ask with
+                    // block-stacker-get-state: it would go to the display too.
+                    SocketEvent.Connected -> Unit
                     is SocketEvent.Received -> onMessage(event.message)
-                    is SocketEvent.GaveUp -> _errors.tryEmit("Lost the connection to the game server.")
+                    is SocketEvent.GaveUp -> _messages.tryEmit("Lost the connection to the game server.")
                 }
             }
         }
     }
 
     private fun onMessage(message: GameMessage) {
-        val entry = LogEntry(clock(), message.type, message.payload.toString())
-        _ui.update { it.copy(log = (listOf(entry) + it.log).take(LOG_SIZE)) }
         when (message.type) {
             BlockStackerProtocol.GAME_STATE -> {
                 val full = BlockStackerFullState.parse(message.payload)
                 _ui.update {
-                    // Follow the server, but never throw away edits the user hasn't saved.
-                    val follow = it.server == null || it.draft == it.server
-                    it.copy(
-                        server = full.settings,
-                        state = full.state,
-                        draft = if (follow) full.settings else it.draft,
-                    )
+                    // Follow the server, but keep custom values the host is still typing.
+                    it.copy(full = full, form = if (it.editing) it.form else DifficultyForm.from(full.settings.difficulty))
                 }
             }
+            // The server forwards every press to every client; only the display needs them.
+            BlockStackerProtocol.BUTTON_PRESS -> Unit
             else -> Log.d(TAG, "Ignoring ${message.type}")
         }
     }
 
-    /** Changes the local draft. Nothing is sent until [save]. */
-    fun edit(change: (BlockStackerSettings) -> BlockStackerSettings) {
-        _ui.update { it.copy(draft = change(it.draft)) }
+    private val settings: BlockStackerSettings? get() = _ui.value.full?.settings
+
+    fun choosePreset(preset: BlockStackerPreset) {
+        val s = settings ?: return
+        _ui.update { it.copy(editing = false, form = DifficultyForm.from(s.difficulty)) }
+        if (send(BlockStackerCommands.updateSettings(s.copy(difficulty = preset.difficulty, preset = preset.id)))) {
+            _messages.tryEmit("${preset.name}: from the next game")
+        }
     }
 
-    /** Puts the defaults into the draft, as the web's Reset to Defaults does. Nothing is sent. */
-    fun resetToDefaults() {
-        _ui.update { it.copy(draft = BlockStackerSettings.DEFAULTS) }
+    /** Custom: the fields become a draft. Nothing is sent until [applyCustom]. */
+    fun startCustom() {
+        _ui.update { it.copy(editing = true) }
     }
 
-    /** Sends the draft. The server's broadcast then confirms it. */
-    fun save() {
-        send(BlockStackerCommands.updateSettings(_ui.value.draft))
+    fun editField(field: DifficultyField, text: String) {
+        if (!DifficultyForm.isNumberDraft(text)) return
+        _ui.update { it.copy(editing = true, form = it.form.with(field, text)) }
     }
 
-    /** Drops a block on the display, like the web's Test Button Press. */
-    fun testPress() {
+    fun applyCustom() {
+        val s = settings ?: return
+        val d = _ui.value.form.toDifficulty() ?: return
+        if (send(BlockStackerCommands.updateSettings(s.copy(difficulty = d, preset = BlockStackerProtocol.CUSTOM)))) {
+            // The server's broadcast brings the form back in line.
+            _ui.update { it.copy(editing = false) }
+            _messages.tryEmit("Custom difficulty: from the next game")
+        }
+    }
+
+    fun cancelCustom() {
+        val s = settings ?: return
+        _ui.update { it.copy(editing = false, form = DifficultyForm.from(s.difficulty)) }
+    }
+
+    /** A theme sets the background and the blocks together. Looks change on the TV straight away. */
+    fun chooseTheme(id: String) {
+        val s = settings ?: return
+        val t = BlockStackerLooks.THEMES.firstOrNull { it.id == id } ?: return
+        send(BlockStackerCommands.updateSettings(s.copy(theme = t.id, background = t.background, blocks = t.blocks)))
+    }
+
+    /** A background and block style picked by hand make the theme "custom". */
+    fun mixLook(background: String, blocks: String) {
+        val s = settings ?: return
+        send(BlockStackerCommands.updateSettings(s.copy(theme = BlockStackerProtocol.CUSTOM, background = background, blocks = blocks)))
+    }
+
+    fun setGameEnabled(enabled: Boolean) {
+        val s = settings ?: return
+        send(BlockStackerCommands.updateSettings(s.copy(gameEnabled = enabled)))
+    }
+
+    /** Drops a block on the display, like the web's "Press the button". */
+    fun press() {
         send(BlockStackerCommands.press())
     }
 
+    fun resetStats() {
+        send(BlockStackerCommands.resetStats())
+    }
+
     private fun send(message: GameMessage): Boolean =
-        socket.send(message).also { ok -> if (!ok) _errors.tryEmit("Not connected to the game server.") }
+        socket.send(message).also { ok -> if (!ok) _messages.tryEmit("Not connected to the game server.") }
 
     override fun onCleared() {
         super.onCleared()

@@ -13,9 +13,9 @@ It opens on a list of the Simple Games games, and each one has its admin tools: 
 - **State Switch admin**: game type, button timeout and limit, Reset Actuations and Reset All, as on the web, plus a Switch button that flips the display like the physical button. A full-screen display mode shows the current slide with its illustration, including the slides Random picks.
 - **Reel Rush admin**: lobby, start, close and replay rounds, end and reset (confirmed), players with remove, round results and final standings, and every setting with local range checks.
 - **Spin the Wheel admin**: spin, lock the buttons, rig the next result, set each value's odds, spin and result times, and the history with counts per value.
-- **Block Stacker admin**: max levels, speeds and game enabled (saved together, as on the web), a test button press, game status and a live message log.
+- **Block Stacker admin**: Game on and a button press, difficulty presets or custom values with a per-row speed chart, the theme (or a background and block style mixed by hand), and the stats with Reset.
 - **Button Debugger**: the web's button diagnostics: live tiles per button, edge timing, noise and stuck-line checks, Wi-Fi button stats, round-trip time, LED tests, debounce and the edge log.
-- **Game-button stand-ins** (State Switch's Switch, Block Stacker's test press) fire on touch, like the arcade buttons.
+- **Game-button stand-ins** (State Switch's Switch, Block Stacker's Press the button) fire on touch, like the arcade buttons.
 - **Automatic WiFi**: joins the event network on launch and sends the app's traffic over it, even though it has no internet. Game screens reconnect on their own after a drop or sleep (0.5, 1, 2, 4 s, then every 5 s, never giving up).
 - **Settings**: override the WiFi network and server address; the password is stored encrypted (`EncryptedSharedPreferences`).
 - **Android 6.0 (API 23) to 15 (API 36)**. NFC is optional; only Lucky Tap's scanner needs it.

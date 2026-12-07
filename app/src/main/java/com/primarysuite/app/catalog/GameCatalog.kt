@@ -27,7 +27,7 @@ object GameCatalog {
         Game(STATE_SWITCH, "State Switch", "Game type, timeout and move limit", hasTools = true),
         Game(REEL_RUSH, "Reel Rush", "Rounds and scoring", hasTools = true),
         Game(SPIN_THE_WHEEL, "Spin the Wheel", "Spin, lock, rig the result and set the odds", hasTools = true),
-        Game(BLOCK_STACKER, "Block Stacker", "Speed and levels", hasTools = true),
+        Game(BLOCK_STACKER, "Block Stacker", "Difficulty, theme and stats", hasTools = true),
         Game(BUTTON_DEBUG, "Button Debugger", "Test the GPIO buttons and LEDs", hasTools = true),
     )
 

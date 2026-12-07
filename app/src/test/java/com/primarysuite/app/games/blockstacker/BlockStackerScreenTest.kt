@@ -5,34 +5,30 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.primarysuite.app.R
 import com.primarysuite.app.ui.theme.PrimarySuiteTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import java.time.Instant
-import java.time.ZoneId
 
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w411dp-h891dp")
@@ -44,14 +40,21 @@ class BlockStackerScreenTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private fun s(id: Int, vararg args: Any) = context.getString(id, *args)
 
-    private val server = BlockStackerSettings(15, 1.7, 0.8, true)
-    private val state = BlockStackerState("waiting", 3, 9, Instant.parse("2026-10-17T08:15:30Z"))
-    private var ui by mutableStateOf(BlockStackerUiState(connected = true, draft = server, server = server, state = state))
+    private val presets = listOf(
+        BlockStackerPreset("easy", "Easy", "Easy one.", BlockStackerDifficulty(10, 0.3, 0.95, 1.3, 0.45, 0.025)),
+        BlockStackerPreset("medium", "Medium", "12 rows. Comfortable at the bottom, quick at the top.", BlockStackerDifficulty.MEDIUM),
+        BlockStackerPreset("hard", "Hard", "Hard one.", BlockStackerDifficulty(15, 0.55, 2.1, 1.6, 0.34, 0.008)),
+    )
+    private val server = BlockStackerSettings(BlockStackerDifficulty.MEDIUM, "medium", true)
+    private var ui by mutableStateOf(
+        BlockStackerUiState(
+            connected = true,
+            full = BlockStackerFullState(server, presets, BlockStackerStats(3, 1, 9)),
+            form = DifficultyForm.from(server.difficulty),
+        ),
+    )
 
-    private var saves = 0
-    private var resets = 0
-    private var presses = 0
-    private var backs = 0
+    private val calls = mutableListOf<String>()
 
     private fun show() {
         compose.setContent {
@@ -59,12 +62,19 @@ class BlockStackerScreenTest {
                 BlockStackerScreen(
                     ui = ui,
                     snackbar = SnackbarHostState(),
-                    onEdit = { change -> ui = ui.copy(draft = change(ui.draft)) },
-                    onSave = { saves++ },
-                    onResetDefaults = { resets++; ui = ui.copy(draft = BlockStackerSettings.DEFAULTS) },
-                    onTestPress = { presses++ },
-                    onBack = { backs++ },
-                    zone = ZoneId.of("UTC"),
+                    actions = BlockStackerActions(
+                        onChoosePreset = { calls += "preset ${it.id}" },
+                        onStartCustom = { calls += "custom"; ui = ui.copy(editing = true) },
+                        onEditField = { f, t -> calls += "edit $f $t"; ui = ui.copy(editing = true, form = ui.form.with(f, t)) },
+                        onApplyCustom = { calls += "apply" },
+                        onCancelCustom = { calls += "cancel"; ui = ui.copy(editing = false, form = DifficultyForm.from(server.difficulty)) },
+                        onChooseTheme = { calls += "theme $it" },
+                        onMixLook = { b, k -> calls += "mix $b $k" },
+                        onSetGameEnabled = { calls += "enabled $it" },
+                        onPress = { calls += "press" },
+                        onResetStats = { calls += "reset stats" },
+                        onBack = { calls += "back" },
+                    ),
                 )
             }
         }
@@ -76,113 +86,132 @@ class BlockStackerScreenTest {
         node.performClick()
     }
 
-    private fun slide(tag: String, value: Float) {
-        compose.onNodeWithTag(tag).performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(value) }
-    }
-
     @Test
-    fun `waits for the server's settings`() {
+    fun `waits for the server's state`() {
         ui = BlockStackerUiState()
         show()
         compose.onNodeWithText(s(R.string.blockstacker_connecting)).assertIsDisplayed()
-        compose.onNodeWithTag(BlockStackerTags.SAVE).assertDoesNotExist()
+        compose.onNodeWithTag(BlockStackerTags.PRESS).assertDoesNotExist()
     }
 
     @Test
-    fun `shows the web admin's controls with the server's values`() {
+    fun `shows the server's settings and stats`() {
         show()
-        compose.onNodeWithText(s(R.string.blockstacker_max_levels)).assertIsDisplayed()
-        compose.onNodeWithTag(BlockStackerTags.MAX_LEVELS_VALUE).assertTextEquals("15")
-        compose.onNodeWithTag(BlockStackerTags.INITIAL_SPEED_VALUE).assertTextEquals("1.7")
-        compose.onNodeWithTag(BlockStackerTags.SPEED_INCREMENT_VALUE).assertTextEquals("0.8")
-        compose.onNodeWithTag(BlockStackerTags.GAME_ENABLED).assertIsOn()
-        compose.onNodeWithTag(BlockStackerTags.SAVE).performScrollTo().assertIsEnabled()
-        compose.onNodeWithTag(BlockStackerTags.RESET).performScrollTo().assertIsEnabled()
-        compose.onNodeWithTag(BlockStackerTags.TEST_PRESS).performScrollTo().assertIsEnabled()
-        compose.onNodeWithTag(BlockStackerTags.UNSAVED).assertDoesNotExist()
+        compose.onNodeWithTag(BlockStackerTags.GAME_ON).assertIsOn()
+        compose.onNodeWithTag(BlockStackerTags.preset("medium")).assertIsSelected()
+        compose.onNodeWithTag(BlockStackerTags.preset("easy")).assertIsNotSelected()
+        compose.onNodeWithTag(BlockStackerTags.PRESET_DESCRIPTION).assertTextContains("Comfortable at the bottom", substring = true)
+        compose.onNodeWithText("Row 12 · 1.40/s").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag(BlockStackerTags.field(DifficultyField.START_WIDTH)).assertTextContains("40")
+        compose.onNodeWithTag(BlockStackerTags.field(DifficultyField.TOLERANCE)).assertTextContains("1.5")
+        compose.onNodeWithText(s(R.string.blockstacker_start_speed_help, "1.5")).assertExists()
+        compose.onNodeWithTag(BlockStackerTags.APPLY).assertDoesNotExist()
+        compose.onNodeWithTag(BlockStackerTags.THEME).performScrollTo().assertTextContains("Neon city")
+        compose.onNodeWithTag(BlockStackerTags.BACKGROUND).assertTextContains("Night city")
+        compose.onNodeWithTag(BlockStackerTags.BLOCKS).assertTextContains("Neon tubes")
+        compose.onNodeWithTag(BlockStackerTags.STATS_GAMES).performScrollTo().assertTextContains("3")
+        compose.onNodeWithTag(BlockStackerTags.STATS_WON).assertTextContains("1")
+        compose.onNodeWithTag(BlockStackerTags.STATS_BEST).assertTextContains("9 rows")
     }
 
     @Test
-    fun `shows the game status, how to play and the empty log`() {
+    fun `presets and game on send straight away`() {
         show()
-        compose.onNodeWithTag(BlockStackerTags.STATUS_VALUE, useUnmergedTree = true).performScrollTo().assertTextEquals("waiting")
-        compose.onNodeWithTag(BlockStackerTags.TOTAL_GAMES + ".value", useUnmergedTree = true).assertTextEquals("3")
-        compose.onNodeWithTag(BlockStackerTags.HIGH_SCORE + ".value", useUnmergedTree = true).assertTextEquals("9 levels")
-        compose.onNodeWithTag(BlockStackerTags.LAST_UPDATED + ".value", useUnmergedTree = true).performScrollTo().assertTextContains("2026", substring = true)
-        compose.onNodeWithText("•  " + s(R.string.blockstacker_how_5)).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag(BlockStackerTags.LOG_EMPTY).performScrollTo().assertIsDisplayed()
+        click(BlockStackerTags.preset("hard"))
+        click(BlockStackerTags.GAME_ON)
+        assertEquals(listOf("preset hard", "enabled false"), calls)
     }
 
     @Test
-    fun `shows the log, newest first`() {
-        ui = ui.copy(log = listOf(LogEntry(1_000L, "button-press", """{"id":1}"""), LogEntry(500L, "block-stacker-game-state", "{}")))
+    fun `custom values show apply and flag a bad value`() {
         show()
-        compose.onNodeWithText("button-press: {\"id\":1}", substring = true).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("block-stacker-game-state: {}", substring = true).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag(BlockStackerTags.LOG_EMPTY).assertDoesNotExist()
+        click(BlockStackerTags.PRESET_CUSTOM)
+        compose.onNodeWithTag(BlockStackerTags.PRESET_DESCRIPTION).assertTextContains(s(R.string.blockstacker_custom_description))
+        // Nothing changed yet.
+        compose.onNodeWithTag(BlockStackerTags.APPLY).performScrollTo().assertIsNotEnabled()
+
+        compose.onNodeWithTag(BlockStackerTags.field(DifficultyField.ROWS)).performScrollTo().performTextReplacement("30")
+        compose.onNodeWithText(s(R.string.blockstacker_problem_out_of_range, "5", "20")).assertExists()
+        compose.onNodeWithTag(BlockStackerTags.APPLY).assertIsNotEnabled()
+
+        compose.onNodeWithTag(BlockStackerTags.field(DifficultyField.ROWS)).performTextReplacement("18")
+        compose.onNodeWithText("Row 18 · 1.40/s").performScrollTo().assertIsDisplayed()
+        click(BlockStackerTags.APPLY)
+        click(BlockStackerTags.CANCEL)
+        assertEquals(listOf("custom", "edit ROWS 30", "edit ROWS 18", "apply", "cancel"), calls)
+        compose.onNodeWithTag(BlockStackerTags.APPLY).assertDoesNotExist()
     }
 
     @Test
-    fun `sliders edit the draft and send nothing`() {
+    fun `picking a theme or mixing a look`() {
         show()
-        slide(BlockStackerTags.MAX_LEVELS, 30f)
-        slide(BlockStackerTags.INITIAL_SPEED, 4.2f)
-        slide(BlockStackerTags.SPEED_INCREMENT, 1.5f)
-        click(BlockStackerTags.GAME_ENABLED)
-        assertEquals(BlockStackerSettings(30, 4.2, 1.5, false), ui.draft)
-        compose.onNodeWithTag(BlockStackerTags.MAX_LEVELS_VALUE).assertTextEquals("30")
-        compose.onNodeWithTag(BlockStackerTags.INITIAL_SPEED_VALUE).assertTextEquals("4.2")
-        compose.onNodeWithTag(BlockStackerTags.SPEED_INCREMENT_VALUE).assertTextEquals("1.5")
-        compose.onNodeWithTag(BlockStackerTags.GAME_ENABLED).assertIsOff()
-        compose.onNodeWithTag(BlockStackerTags.UNSAVED).performScrollTo().assertIsDisplayed()
-        assertEquals(0, saves)
+        click(BlockStackerTags.THEME)
+        compose.onNodeWithTag("${BlockStackerTags.THEME}.cyanotype").performClick()
+        click(BlockStackerTags.BLOCKS)
+        compose.onNodeWithTag("${BlockStackerTags.BLOCKS}.candy").performClick()
+        assertEquals(listOf("theme cyanotype", "mix city candy"), calls)
     }
 
     @Test
-    fun `save sends once`() {
+    fun `a mixed look shows as custom`() {
+        ui = ui.copy(full = ui.full!!.copy(settings = server.copy(theme = "custom", background = "blueprint", blocks = "neon")))
         show()
-        click(BlockStackerTags.SAVE)
-        assertEquals(1, saves)
+        compose.onNodeWithTag(BlockStackerTags.THEME).performScrollTo().assertTextContains(s(R.string.blockstacker_custom))
+        compose.onNodeWithTag(BlockStackerTags.BACKGROUND).assertTextContains("Blueprint")
+        compose.onNodeWithTag(BlockStackerTags.BLOCKS).assertTextContains("Neon tubes")
     }
 
     @Test
-    fun `reset to defaults changes the draft only`() {
-        ui = ui.copy(draft = server.copy(maxLevels = 40, gameEnabled = false))
+    fun `press fires on touch, not on release`() {
         show()
-        click(BlockStackerTags.RESET)
-        assertEquals(1, resets)
-        assertEquals(0, saves)
-        compose.onNodeWithTag(BlockStackerTags.MAX_LEVELS_VALUE).assertTextEquals("15")
-        compose.onNodeWithTag(BlockStackerTags.GAME_ENABLED).assertIsOn()
-    }
-
-    @Test
-    fun `test button press sends a press on touch, not on release`() {
-        show()
-        compose.onNodeWithTag(BlockStackerTags.TEST_PRESS).performScrollTo().performTouchInput { down(center) }
+        compose.onNodeWithTag(BlockStackerTags.PRESS).performScrollTo().performTouchInput { down(center) }
         compose.waitForIdle()
-        assertEquals(1, presses)
-        compose.onNodeWithTag(BlockStackerTags.TEST_PRESS).performTouchInput { up() }
+        assertEquals(listOf("press"), calls)
+        compose.onNodeWithTag(BlockStackerTags.PRESS).performTouchInput { up() }
         compose.waitForIdle()
-        assertEquals(1, presses)
+        assertEquals(listOf("press"), calls)
     }
 
     @Test
-    fun `offline disables save and test press and shows the badge`() {
+    fun `press is off while the game is off`() {
+        ui = ui.copy(full = ui.full!!.copy(settings = server.copy(gameEnabled = false)))
+        show()
+        compose.onNodeWithTag(BlockStackerTags.PRESS).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `reset stats asks first`() {
+        show()
+        click(BlockStackerTags.RESET_STATS)
+        compose.onNodeWithText(s(R.string.blockstacker_reset_stats_confirm)).assertIsDisplayed()
+        compose.onNodeWithTag(BlockStackerTags.RESET_STATS_CONFIRM).performClick()
+        assertEquals(listOf("reset stats"), calls)
+    }
+
+    @Test
+    fun `reset stats is off with no games`() {
+        ui = ui.copy(full = ui.full!!.copy(stats = BlockStackerStats()))
+        show()
+        compose.onNodeWithTag(BlockStackerTags.RESET_STATS).performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag(BlockStackerTags.STATS_BEST).assertTextContains("0 rows")
+    }
+
+    @Test
+    fun `offline locks the sending controls and shows the badge`() {
         ui = ui.copy(connected = false)
         show()
         compose.onNodeWithText(s(R.string.game_offline)).assertIsDisplayed()
-        compose.onNodeWithTag(BlockStackerTags.SAVE).performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithTag(BlockStackerTags.TEST_PRESS).performScrollTo().assertIsNotEnabled()
-        // Editing the draft is still possible, as on the web.
-        slide(BlockStackerTags.MAX_LEVELS, 8f)
-        assertEquals(8, ui.draft.maxLevels)
+        compose.onNodeWithTag(BlockStackerTags.PRESS).assertIsNotEnabled()
+        compose.onNodeWithTag(BlockStackerTags.GAME_ON).assertIsNotEnabled()
+        compose.onNodeWithTag(BlockStackerTags.preset("easy")).assertIsNotEnabled()
+        // Custom values can still be typed.
+        compose.onNodeWithTag(BlockStackerTags.PRESET_CUSTOM).assertIsEnabled()
     }
 
     @Test
     fun `back goes back`() {
         show()
         compose.onNodeWithContentDescription(s(R.string.cd_back)).performClick()
-        assertTrue(backs == 1)
+        assertEquals(listOf("back"), calls)
     }
 }
