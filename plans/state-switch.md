@@ -19,8 +19,8 @@ Run the State Switch game from the app with the same controls as the web admin (
 | Other admins | The app always follows the server's latest settings broadcast. The web admin only reads them once, on load. |
 | Screen | Stays on while open, since the Switch button is used all through a game. |
 | Layout | One column, at most 560 dp wide, centred on tablets. |
-| Display mode | A top-bar button opens a full-screen view of the current slide, like the web's comic slides: the slide's background colour, its illustration on the top half, and its word below in Socafe with a white face, a halo in the illustration's colour and a black outline. No sunburst or boil animation, no limit counter. Taps do nothing, Back leaves. System bars are hidden. Random shows the slide the server picked (Go before the first press). Unknown games show the web's blank `#304A6C`. |
-| Illustrations | The 21 web cards (`frontend/src/assets/state-switch/*.webp`) are copied to `res/drawable-nodpi/state_switch_<name>.webp`, about 1.1 MB. Copy them again when the web's cards change. |
+| Display mode | A top-bar button opens a full-screen view of the current slide, like the web's comic slides: the slide's background colour, its illustration on the top half, and its word below in the web's title style (`SlideTitle.kt`): Grandstander Black, letters tilted and hopping alternately, a black outline with a small drop, a halo in the illustration's colour, and a white face with a thin black keyline. No sunburst or boil animation, no limit counter. Taps do nothing, Back leaves. System bars are hidden. Random shows the slide the server picked (Go before the first press). Unknown games show the web's blank `#304A6C`. |
+| Illustrations | The 21 web cards (`frontend/src/assets/state-switch/*.webp`) are copied to `res/drawable-nodpi/state_switch_<name>.webp`, about 1.1 MB. Copy them again when the web's cards change. `res/font/grandstander_black.ttf` is the web's `@fontsource/grandstander` 900 (latin, OFL), unpacked from WOFF2. |
 
 ## Protocol (from `backend/cmd/state_switch.go`)
 

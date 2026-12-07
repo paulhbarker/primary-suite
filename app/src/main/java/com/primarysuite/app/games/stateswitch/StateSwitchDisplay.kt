@@ -9,7 +9,9 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -22,11 +24,6 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Alignment
@@ -156,55 +153,54 @@ fun StateSwitchDisplay(ui: StateSwitchUiState) {
 /** The illustration over the word, like the web slide (image half the height, word below). */
 @Composable
 private fun Slide(slide: StateSlide) {
-    Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Image(
-            painter = painterResource(slide.image),
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier
-                .fillMaxHeight(0.5f)
-                .aspectRatio(1f, matchHeightConstraintsFirst = true)
-                .testTag(StateSwitchDisplayTags.IMAGE),
-        )
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            // The web's title: white face, a halo in the illustration's colour, black outline.
-            Word(slide.word, Color(0xFF0B0B12), stroke = 0.16f, tagged = false)
-            Word(slide.word, slide.accent, stroke = 0.09f, tagged = false)
-            Word(slide.word, Color.White)
+    BoxWithConstraints(Modifier.fillMaxSize().padding(24.dp)) {
+        val titleMax = maxHeight * 0.26f
+        Column(
+            Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Image(
+                painter = painterResource(slide.image),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxHeight(0.5f)
+                    .aspectRatio(1f, matchHeightConstraintsFirst = true)
+                    .testTag(StateSwitchDisplayTags.IMAGE),
+            )
+            // Web: the title's font is 16.3% of the slide height, 3% below the image.
+            SlideTitle(
+                slide.word,
+                slide.accent,
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .heightIn(max = titleMax)
+                    .testTag(StateSwitchDisplayTags.WORD),
+            )
         }
     }
 }
 
-/**
- * The word, as large as fits on one line. With [stroke] (a fraction of the
- * font size) it draws only an outline, for stacking behind the face.
- */
+/** A status line (Connecting…), as large as fits on one line. */
 @Composable
-private fun Word(text: String, color: Color, small: Boolean = false, stroke: Float = 0f, tagged: Boolean = true) {
-    var fontPx by remember { mutableFloatStateOf(0f) }
+private fun Word(text: String, color: Color, small: Boolean = false) {
     BasicText(
         text = text,
         modifier = Modifier
             .fillMaxWidth(0.9f)
-            // Small: the status line. Otherwise 40% of what the image leaves, about the web's 16% of the slide.
-            .fillMaxHeight(if (small) 0.15f else 0.4f)
+            .fillMaxHeight(if (small) 0.15f else 0.6f)
             .wrapContentHeight()
-            .then(if (tagged) Modifier.testTag(StateSwitchDisplayTags.WORD) else Modifier),
+            .testTag(StateSwitchDisplayTags.WORD),
         style = TextStyle(
             color = color,
             fontFamily = SocafeFontFamily,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
-            drawStyle = if (stroke > 0f) Stroke(width = fontPx * stroke * 2, join = StrokeJoin.Round) else null,
-            shadow = if (stroke == 0f && small) Shadow(Color.Black.copy(alpha = 0.3f), Offset(6f, 6f), 16f) else null,
+            shadow = Shadow(Color.Black.copy(alpha = 0.3f), Offset(6f, 6f), 16f),
         ),
         maxLines = 1,
-        // The line is about 1.2 font sizes tall; autosize picks the size, so measure it back.
-        onTextLayout = { fontPx = it.size.height / 1.2f },
         autoSize = TextAutoSize.StepBased(minFontSize = 24.sp, maxFontSize = 400.sp, stepSize = 4.sp),
     )
 }

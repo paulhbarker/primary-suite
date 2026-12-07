@@ -3,7 +3,7 @@ package com.primarysuite.app.games.stateswitch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -78,21 +78,21 @@ class StateSwitchDisplayTest {
     @Test
     fun `shows the current side and follows the server`() {
         show()
-        compose.onNodeWithTag(StateSwitchDisplayTags.WORD).assertTextEquals("Slow")
+        compose.onNodeWithTag(StateSwitchDisplayTags.WORD).assertContentDescriptionEquals("Slow")
         ui = ui.copy(state = StateSwitchState(actuations = 1, current = 1))
-        compose.onNodeWithTag(StateSwitchDisplayTags.WORD).assertTextEquals("Fast")
+        compose.onNodeWithTag(StateSwitchDisplayTags.WORD).assertContentDescriptionEquals("Fast")
         ui = ui.copy(settings = settings.copy(game = "left-right"))
-        compose.onNodeWithTag(StateSwitchDisplayTags.WORD).assertTextEquals("Right")
+        compose.onNodeWithTag(StateSwitchDisplayTags.WORD).assertContentDescriptionEquals("Right")
     }
 
     @Test
     fun `random follows the server's slide`() {
         ui = ui.copy(settings = settings.copy(game = "random"))
         show()
-        compose.onNodeWithTag(StateSwitchDisplayTags.WORD).assertTextEquals("Go")
+        compose.onNodeWithTag(StateSwitchDisplayTags.WORD).assertContentDescriptionEquals("Go")
         compose.onNodeWithTag(StateSwitchDisplayTags.IMAGE).assertExists()
         ui = ui.copy(state = StateSwitchState(actuations = 1, current = 1, slide = "standing"))
-        compose.onNodeWithTag(StateSwitchDisplayTags.WORD).assertTextEquals("Standing")
+        compose.onNodeWithTag(StateSwitchDisplayTags.WORD).assertContentDescriptionEquals("Standing")
     }
 
     @Test
