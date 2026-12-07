@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -125,11 +126,12 @@ object StateSlides {
 
 /**
  * Full-screen display of the current slide, like the projector: the slide's
- * colour fills the screen, with its illustration and its word below. Taps do
- * nothing; the caller handles Back. Hides the system bars while shown.
+ * colour fills the screen, with its illustration and its word below. A tap
+ * anywhere calls [onExit] (back to the admin); the caller handles Back too.
+ * Hides the system bars while shown.
  */
 @Composable
-fun StateSwitchDisplay(ui: StateSwitchUiState) {
+fun StateSwitchDisplay(ui: StateSwitchUiState, onExit: () -> Unit = {}) {
     HideSystemBars()
 
     val settings = ui.settings
@@ -137,7 +139,11 @@ fun StateSwitchDisplay(ui: StateSwitchUiState) {
     val background by animateColorAsState(slide?.background ?: StateSlides.BLANK, tween(200), label = "background")
 
     Box(
-        Modifier.fillMaxSize().background(background).testTag(StateSwitchDisplayTags.ROOT),
+        Modifier
+            .fillMaxSize()
+            .background(background)
+            .clickable(interactionSource = null, indication = null, onClickLabel = stringResource(R.string.state_switch_display_exit), onClick = onExit)
+            .testTag(StateSwitchDisplayTags.ROOT),
         contentAlignment = Alignment.Center,
     ) {
         when {

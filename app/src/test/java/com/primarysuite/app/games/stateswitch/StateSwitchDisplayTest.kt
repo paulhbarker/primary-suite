@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.primarysuite.app.ui.theme.PrimarySuiteTheme
 import org.junit.Assert.assertEquals
@@ -27,8 +28,17 @@ class StateSwitchDisplayTest {
     private val settings = StateSwitchSettings("fast-slow", 2.5f, limitEnabled = false, limit = 20)
     private var ui by mutableStateOf(StateSwitchUiState(connected = true, settings = settings))
 
+    private var exits = 0
+
     private fun show() {
-        compose.setContent { PrimarySuiteTheme { StateSwitchDisplay(ui) } }
+        compose.setContent { PrimarySuiteTheme { StateSwitchDisplay(ui, onExit = { exits++ }) } }
+    }
+
+    @Test
+    fun `a tap goes back to the admin`() {
+        show()
+        compose.onNodeWithTag(StateSwitchDisplayTags.ROOT).performClick()
+        assertEquals(1, exits)
     }
 
     @Test
@@ -78,21 +88,21 @@ class StateSwitchDisplayTest {
     @Test
     fun `shows the current side and follows the server`() {
         show()
-        compose.onNodeWithTag(StateSwitchDisplayTags.WORD).assertContentDescriptionEquals("Slow")
+        compose.onNodeWithTag(StateSwitchDisplayTags.WORD, useUnmergedTree = true).assertContentDescriptionEquals("Slow")
         ui = ui.copy(state = StateSwitchState(actuations = 1, current = 1))
-        compose.onNodeWithTag(StateSwitchDisplayTags.WORD).assertContentDescriptionEquals("Fast")
+        compose.onNodeWithTag(StateSwitchDisplayTags.WORD, useUnmergedTree = true).assertContentDescriptionEquals("Fast")
         ui = ui.copy(settings = settings.copy(game = "left-right"))
-        compose.onNodeWithTag(StateSwitchDisplayTags.WORD).assertContentDescriptionEquals("Right")
+        compose.onNodeWithTag(StateSwitchDisplayTags.WORD, useUnmergedTree = true).assertContentDescriptionEquals("Right")
     }
 
     @Test
     fun `random follows the server's slide`() {
         ui = ui.copy(settings = settings.copy(game = "random"))
         show()
-        compose.onNodeWithTag(StateSwitchDisplayTags.WORD).assertContentDescriptionEquals("Go")
-        compose.onNodeWithTag(StateSwitchDisplayTags.IMAGE).assertExists()
+        compose.onNodeWithTag(StateSwitchDisplayTags.WORD, useUnmergedTree = true).assertContentDescriptionEquals("Go")
+        compose.onNodeWithTag(StateSwitchDisplayTags.IMAGE, useUnmergedTree = true).assertExists()
         ui = ui.copy(state = StateSwitchState(actuations = 1, current = 1, slide = "standing"))
-        compose.onNodeWithTag(StateSwitchDisplayTags.WORD).assertContentDescriptionEquals("Standing")
+        compose.onNodeWithTag(StateSwitchDisplayTags.WORD, useUnmergedTree = true).assertContentDescriptionEquals("Standing")
     }
 
     @Test
@@ -100,14 +110,14 @@ class StateSwitchDisplayTest {
         ui = ui.copy(settings = settings.copy(game = "mystery"))
         show()
         compose.onNodeWithTag(StateSwitchDisplayTags.ROOT).assertExists()
-        compose.onNodeWithTag(StateSwitchDisplayTags.WORD).assertDoesNotExist()
-        compose.onNodeWithTag(StateSwitchDisplayTags.IMAGE).assertDoesNotExist()
+        compose.onNodeWithTag(StateSwitchDisplayTags.WORD, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag(StateSwitchDisplayTags.IMAGE, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
     fun `waits for the server's settings`() {
         ui = StateSwitchUiState()
         show()
-        compose.onNodeWithText("Connecting…").assertExists()
+        compose.onNodeWithText("Connecting…", useUnmergedTree = true).assertExists()
     }
 }

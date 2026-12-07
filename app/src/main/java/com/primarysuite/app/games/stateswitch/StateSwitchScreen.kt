@@ -93,7 +93,7 @@ fun StateSwitchRoute(vm: StateSwitchViewModel, onBack: () -> Unit) {
     var display by rememberSaveable { mutableStateOf(false) }
     if (display) {
         BackHandler { display = false }
-        StateSwitchDisplay(ui)
+        StateSwitchDisplay(ui, onExit = { display = false })
         return
     }
 
