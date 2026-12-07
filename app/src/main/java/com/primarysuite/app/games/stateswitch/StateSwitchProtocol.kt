@@ -35,6 +35,8 @@ enum class GameType(val slug: String, val label: String) {
     CLAPPING_MARCHING("clapping-marching", "Clapping / Marching"),
     STANDING_SITTING("standing-sitting", "Standing / Sitting"),
     SINGING_HUMMING("singing-humming", "Singing / Humming"),
+    BOYS_GIRLS("boys-girls", "Boys / Girls"),
+    TEACHERS_KIDS("teachers-kids", "Teachers / Kids"),
     RANDOM("random", "Random"),
     ;
 
@@ -85,10 +87,18 @@ data class StateSwitchSettings(
     }
 }
 
-/** Presses so far, and which side of the pair is showing (0 or 1). */
-data class StateSwitchState(val actuations: Int = 0, val current: Int = 0) {
+/**
+ * Presses so far, and which side of the pair is showing (0 or 1). In Random,
+ * [slide] names the slide the server picked ("go", "stop", "everyone"...);
+ * it is empty in the fixed pairs.
+ */
+data class StateSwitchState(val actuations: Int = 0, val current: Int = 0, val slide: String = "") {
     companion object {
-        fun parse(p: JSONObject) = StateSwitchState(p.optInt("actuations", 0), p.optInt("current", 0))
+        fun parse(p: JSONObject) = StateSwitchState(
+            p.optInt("actuations", 0),
+            p.optInt("current", 0),
+            p.optString("slide", ""),
+        )
     }
 }
 

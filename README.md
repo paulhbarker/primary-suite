@@ -10,7 +10,7 @@ It opens on a list of the Simple Games games, and each one has its admin tools: 
 - **Lucky Tap scanner**: read, check in and check out NFC cards, sent to the server as they're tapped, or write a number (1–100) to a blank card.
 - **Lucky Tap game**: live checked-in cards with each card's odds and this round's scans, the last draw's winners, winners per draw, Check in all, Scan all, Clear scans and Reset game.
 - **Jeopardy! host**: the web host controller on the phone: lobby, board, clues with a hidden-until-peeked response, buzzers, judging, Daily Double wagers, players (scores, control, buttons), a drain-points screen, undo and settings. The phone vibrates when someone buzzes in.
-- **State Switch admin**: game type, button timeout and limit, Reset Actuations and Reset All, as on the web, plus a Switch button that flips the display like the physical button.
+- **State Switch admin**: game type, button timeout and limit, Reset Actuations and Reset All, as on the web, plus a Switch button that flips the display like the physical button. A full-screen display mode shows the current slide with its illustration, including the slides Random picks.
 - **Reel Rush admin**: lobby, start, close and replay rounds, end and reset (confirmed), players with remove, round results and final standings, and every setting with local range checks.
 - **Spin the Wheel admin**: spin, lock the buttons, rig the next result, set each value's odds, spin and result times, and the history with counts per value.
 - **Block Stacker admin**: max levels, speeds and game enabled (saved together, as on the web), a test button press, game status and a live message log.

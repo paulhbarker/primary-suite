@@ -39,6 +39,8 @@ class StateSwitchDisplayTest {
         assertEquals("Legato", StateSlides.of("staccato-legato", 0)?.word)
         assertEquals("Marching", StateSlides.of("clapping-marching", 0)?.word)
         assertEquals("Standing", StateSlides.of("standing-sitting", 0)?.word)
+        assertEquals("Boys", StateSlides.of("boys-girls", 0)?.word)
+        assertEquals("Kids", StateSlides.of("teachers-kids", 1)?.word)
     }
 
     @Test
@@ -51,10 +53,26 @@ class StateSwitchDisplayTest {
     }
 
     @Test
-    fun `random and unknown games show nothing, like the web`() {
-        assertNull(StateSlides.of("random", 0))
+    fun `random shows the server's slide and starts on Go`() {
+        assertEquals("Everyone", StateSlides.of("random", 1, "everyone")?.word)
+        assertEquals("Stop", StateSlides.of("random", 0, "stop")?.word)
+        assertEquals("Go", StateSlides.of("random", 0, "")?.word)
+    }
+
+    @Test
+    fun `every slide the server can pick has art`() {
+        // backend/cmd/state_switch_random.go
+        listOf(
+            "go", "stop", "sitting", "standing", "singing", "humming", "loud", "soft", "slow", "fast",
+            "legato", "staccato", "clapping", "marching", "everyone", "boys", "girls", "teachers", "kids", "left", "right",
+        ).forEach { assertEquals(it, it, StateSlides.byName[it]?.word?.lowercase()) }
+    }
+
+    @Test
+    fun `unknown games and slides show nothing, like the web`() {
         assertNull(StateSlides.of("mystery", 0))
         assertNull(StateSlides.of("fast-slow", 2))
+        assertNull(StateSlides.of("random", 0, "mystery"))
     }
 
     @Test
@@ -68,11 +86,22 @@ class StateSwitchDisplayTest {
     }
 
     @Test
-    fun `random shows a blank screen`() {
+    fun `random follows the server's slide`() {
         ui = ui.copy(settings = settings.copy(game = "random"))
+        show()
+        compose.onNodeWithTag(StateSwitchDisplayTags.WORD).assertTextEquals("Go")
+        compose.onNodeWithTag(StateSwitchDisplayTags.IMAGE).assertExists()
+        ui = ui.copy(state = StateSwitchState(actuations = 1, current = 1, slide = "standing"))
+        compose.onNodeWithTag(StateSwitchDisplayTags.WORD).assertTextEquals("Standing")
+    }
+
+    @Test
+    fun `unknown games show a blank screen`() {
+        ui = ui.copy(settings = settings.copy(game = "mystery"))
         show()
         compose.onNodeWithTag(StateSwitchDisplayTags.ROOT).assertExists()
         compose.onNodeWithTag(StateSwitchDisplayTags.WORD).assertDoesNotExist()
+        compose.onNodeWithTag(StateSwitchDisplayTags.IMAGE).assertDoesNotExist()
     }
 
     @Test

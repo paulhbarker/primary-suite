@@ -58,6 +58,10 @@ class StateSwitchProtocolTest {
     fun `parses state`() {
         assertEquals(StateSwitchState(7, 1), StateSwitchState.parse(JSONObject("""{"actuations":7,"current":1}""")))
         assertEquals(StateSwitchState(), StateSwitchState.parse(JSONObject("{}")))
+        assertEquals(
+            StateSwitchState(3, 1, "everyone"),
+            StateSwitchState.parse(JSONObject("""{"actuations":3,"current":1,"slide":"everyone"}""")),
+        )
     }
 
     @Test
@@ -74,7 +78,7 @@ class StateSwitchProtocolTest {
     @Test
     fun `game types and labels follow the web admin`() {
         assertEquals(
-            listOf("fast-slow", "go-stop", "loud-soft", "left-right", "staccato-legato", "clapping-marching", "standing-sitting", "singing-humming", "random"),
+            listOf("fast-slow", "go-stop", "loud-soft", "left-right", "staccato-legato", "clapping-marching", "standing-sitting", "singing-humming", "boys-girls", "teachers-kids", "random"),
             GameType.entries.map { it.slug },
         )
         assertEquals("Stop / Go", GameType.GO_STOP.label)
