@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.6.0](https://github.com/paulhbarker/primary-suite/compare/v2.5.0...v2.6.0) (2026-12-08)
+
+
+### Features
+
+* **block-stacker:** admin for the rebuilt game ([c697b5f](https://github.com/paulhbarker/primary-suite/commit/c697b5f2f815dce2aa8fcf5eb759b597391113d9))
+* **state-switch:** catch up with the web's slides and Random ([acaf2a5](https://github.com/paulhbarker/primary-suite/commit/acaf2a50b1c27e2d212444c3e0bead52751d9397))
+* **state-switch:** tap the display to go back to the admin ([707d406](https://github.com/paulhbarker/primary-suite/commit/707d40600c6a4a337990126622d71eda5f006e15))
+
+
+### Bug Fixes
+
+* **state-switch:** draw the slide title like the web ([0cf4743](https://github.com/paulhbarker/primary-suite/commit/0cf4743b2352d748e3907d703248bf8f3b92177d))
+
 ## [2.5.0](https://github.com/paulhbarker/primary-suite/compare/v2.4.0...v2.5.0) (2026-11-07)
 
 
